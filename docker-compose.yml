@@ -1,0 +1,21 @@
+services:
+  postgres:
+    image: pgvector/pgvector:0.8.7-pg18
+    container_name: llmchat-postgres
+    environment:
+      POSTGRES_USER: llmchat
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-llmchat_dev_password}
+      POSTGRES_DB: llmchat
+    ports:
+      - "5433:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U llmchat -d llmchat"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+
+volumes:
+  pgdata:
