@@ -1,0 +1,36 @@
+@base = http://localhost:3000/api
+
+### 1. Start a new chat (no session_id)
+# @name first
+POST {{base}}/chat
+Content-Type: application/json
+
+{ "message": "My name is Oni. I am learning NestJS." }
+
+### 2. Continue the same chat (uses session_id from request 1)
+@sid = 2495179a-c290-47d9-9282-f772e5426a83
+POST {{base}}/chat
+Content-Type: application/json
+
+{ "message": "What is my name and what am I learning?", "session_id": "{{sid}}" }
+
+### 3. Read the history
+GET {{base}}/chat/{{sid}}/messages
+
+### 4. Delete the chat
+DELETE {{base}}/chat/{{sid}}
+
+### 5. Validation: empty message → 400
+POST {{base}}/chat
+Content-Type: application/json
+
+{ "message": "   " }
+
+### 6. Validation: extra field → 400
+POST {{base}}/chat
+Content-Type: application/json
+
+{ "message": "Hi", "role": "system" }
+
+### 7. Validation: bad UUID in the URL → 400
+GET {{base}}/chat/not-a-uuid/messages

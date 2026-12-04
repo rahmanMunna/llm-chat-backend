@@ -1,9 +1,20 @@
-import { Module } from '@nestjs/common';
+import { ServeStaticModule } from '@nestjs/serve-static';
+import { ChatModule } from './chat/chat.module.js';
 import { ConfigModule } from '@nestjs/config';
-import { LlmModule } from './llm/llm.module.js';
+import { Module } from '@nestjs/common';
+import { join } from 'node:path';
 
 @Module({
-  imports: [ConfigModule.forRoot({ isGlobal: true }), LlmModule],
+  imports: [
+    ConfigModule.forRoot({ isGlobal: true }),
+
+    // Serve ../frontend/index.html at http://localhost:3000/
+    ServeStaticModule.forRoot({
+      rootPath: join(process.cwd(), '..', 'frontend'),
+      exclude: ['/api/{*path}'],
+    }),
+
+    ChatModule],
   controllers: [],
   providers: [],
 })
