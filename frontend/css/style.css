@@ -1,0 +1,37 @@
+* { box-sizing: border-box; }
+
+body {
+  font-family: system-ui, sans-serif;
+  max-width: 760px;
+  margin: 0 auto;
+  padding: 16px;
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+  color: #222;
+}
+
+header { display: flex; justify-content: space-between; align-items: center; }
+h1 { font-size: 20px; margin: 8px 0; }
+
+#log {
+  flex: 1;
+  overflow-y: auto;
+  border: 1px solid #ddd;
+  border-radius: 8px;
+  padding: 12px;
+  background: #fafafa;
+}
+
+.msg { margin: 8px 0; padding: 10px 12px; border-radius: 8px; white-space: pre-wrap; line-height: 1.5; }
+.user { background: #dbeafe; margin-left: 20%; }
+.assistant { background: #fff; border: 1px solid #e5e5e5; margin-right: 20%; }
+.error { background: #fee2e2; color: #991b1b; }
+.meta { font-size: 12px; color: #888; margin-top: 6px; }
+
+form { display: flex; gap: 8px; margin-top: 12px; }
+textarea { flex: 1; padding: 10px; border-radius: 8px; border: 1px solid #ccc; font: inherit; resize: vertical; }
+
+button { padding: 10px 16px; border-radius: 8px; border: 0; background: #2563eb; color: #fff; cursor: pointer; }
+button:disabled { opacity: .5; cursor: wait; }
+#new-chat { background: #6b7280; }
