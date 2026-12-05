@@ -13,6 +13,8 @@ import type {
   LlmUsage,
 } from '../../llm/llm-provider.interface.js';
 import type { ChatReply } from '../chat.service.js';
+import { ConversationSummary } from '../conversations.service.js';
+
 
 export class UsageDto implements LlmUsage {
   @ApiPropertyOptional({ description: 'Tokens sent to the model', example: 40 })
@@ -34,7 +36,7 @@ export class ChatReplyDto implements ChatReply {
     format: 'uuid',
     example: '7c9e6679-7425-40de-944b-e07fc1f90ae7',
   })
-  session_id: string;
+  conversation_id: string;
 
   @ApiProperty({
     description: 'The assistant reply',
@@ -63,12 +65,12 @@ export class ChatMessageDto implements ChatMessage {
   content: string;
 }
 
-export class ClearResultDto {
+export class DeletedResultDto {
   @ApiProperty({ example: true })
-  cleared: true;
+  deleted: true;
 }
 
-/** The error body Nest sends for 400 / 502. */
+/** The error body Nest sends for 400 / 401 / 404 / 502. */
 export class ErrorResponseDto {
   @ApiProperty({ example: 400 })
   statusCode: number;
@@ -85,4 +87,19 @@ export class ErrorResponseDto {
 
   @ApiProperty({ example: 'Bad Request' })
   error: string;
+}
+
+/** One row in the sidebar. */
+export class ConversationSummaryDto implements ConversationSummary {
+  @ApiProperty({ format: 'uuid', example: '7c9e6679-7425-40de-944b-e07fc1f90ae7' })
+  id: string;
+
+  @ApiProperty({ example: 'Explain dependency injection in NestJS' })
+  title: string;
+
+  @ApiProperty({ example: '2026-12-05T10:15:30.000Z' })
+  created_at: string;
+
+  @ApiProperty({ description: 'Time of the latest message', example: '2026-12-05T10:20:02.000Z' })
+  updated_at: string;
 }

@@ -21,9 +21,25 @@ export class ConversationStore {
     private readonly dataSource: DataSource,
   ) {}
 
-  /** Start a new conversation for a user. */
-  create(userId: string): Promise<Conversation> {
-    return this.conversations.save(this.conversations.create({ userId }));
+    /** Start a new conversation for a user. */
+  create(userId: string, title: string): Promise<Conversation> {
+    return this.conversations.save(this.conversations.create({ userId, title }));
+  }
+
+  /** A user's conversations, most recently used first (the sidebar). */
+  listForUser(userId: string, limit: number): Promise<Conversation[]> {
+    return this.conversations.find({
+      where: { userId },
+      order: { updatedAt: 'DESC' },
+      take: limit,
+      select: { id: true, title: true, createdAt: true, updatedAt: true },
+    });
+  }
+
+  /** Change the title. Returns false if not found / not this user's. */
+  async rename(conversationId: string, userId: string, title: string): Promise<boolean> {
+    const result = await this.conversations.update({ id: conversationId, userId }, { title });
+    return (result.affected ?? 0) > 0;
   }
 
   /** Does this conversation exist AND belong to this user? */

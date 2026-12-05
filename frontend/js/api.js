@@ -62,3 +62,13 @@ export function renameConversation(conversationId, title) {
 export function deleteConversation(conversationId) {
   return request(`/conversations/${conversationId}`, { method: 'DELETE' });
 }
+
+/** GET /api/memories — [{ id, content, created_at }] */
+export function listMemories() {
+  return request('/memories');
+}
+
+/** DELETE /api/memories/:id */
+export function deleteMemory(memoryId) {
+  return request(`/memories/${memoryId}`, { method: 'DELETE' });
+}

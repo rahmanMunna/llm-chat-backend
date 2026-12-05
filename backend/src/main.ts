@@ -33,9 +33,19 @@ async function bootstrap() {
       .setTitle('LLM Chat API')
       .setDescription(
         'Chat with an LLM through our NestJS backend. ' +
-          'Start a chat without session_id, then send the returned session_id with each next message.',
+          'Start a chat without conversation_id, then send the returned conversation_id with each next message.',
       )
       .setVersion('1.0')
+      // Lets Scalar send the X-User-Id header: enter any UUID once under "Authentication"
+      .addApiKey(
+        {
+          type: 'apiKey',
+          in: 'header',
+          name: 'X-User-Id',
+          description: 'Your anonymous user id (any UUID). The web page creates one automatically.',
+        },
+        'user-id',
+      )
       .build();
     const document = SwaggerModule.createDocument(app, openApiConfig);
 
@@ -51,6 +61,7 @@ async function bootstrap() {
       apiReference({
         url: '/api/openapi.json',
         pageTitle: 'LLM Chat API',
+        persistAuth: true, // remember the X-User-Id you enter, across page reloads
       }),
     );
   }

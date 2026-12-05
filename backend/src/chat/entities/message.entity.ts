@@ -45,7 +45,7 @@ export class Message {
   @Column({ name: 'latency_ms', type: 'int', nullable: true })
   latencyMs: number | null;
 
-   // clock_timestamp(), not now(): inside one transaction now() is frozen,
+  // clock_timestamp(), not now(): inside one transaction now() is frozen,
   // so a question and its answer saved together would get the SAME time.
   @CreateDateColumn({
     name: 'created_at',

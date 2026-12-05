@@ -9,6 +9,7 @@ import {
   renameConversation,
   sendMessage,
 } from './api.js';
+import { initMemoryPanel, refreshMemories, refreshMemoriesSoon } from './memory.js';
 import { clearConversationId, getConversationId, saveConversationId } from './session.js';
 import {
   closeSidebar,
@@ -117,6 +118,7 @@ async function handleSend(text, { showUser = true } = {}) {
     saveConversationId(data.conversation_id); // new chat: this is its id from now on
     addAssistantMessage(data.reply, data);
     updateMeter(data.usage?.prompt_tokens ?? null);
+    refreshMemoriesSoon(); // new facts may have been learned from this message
   } catch (err) {
     typing.remove();
     if (myView !== view) return;
@@ -173,9 +175,11 @@ document.addEventListener('keydown', (e) => {
 // ---- Start ----
 initTheme();
 initSidebar({ onOpen: openConversation, onRename: rename, onDelete: remove });
+initMemoryPanel();
 refreshComposer();
 
 (async () => {
+  refreshMemories();
   await refreshSidebar();
   const id = getConversationId();
   if (id) {

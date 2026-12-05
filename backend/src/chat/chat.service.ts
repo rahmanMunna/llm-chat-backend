@@ -1,10 +1,4 @@
-import {
-  BadGatewayException,
-  Inject,
-  Injectable,
-  Logger,
-  NotFoundException,
-} from '@nestjs/common';
+import { BadGatewayException, Inject, Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import {
   LLM_PROVIDER,
@@ -13,15 +7,18 @@ import {
   type LlmProvider,
   type LlmUsage,
 } from '../llm/llm-provider.interface.js';
-import { DEV_USER_ID } from '../users/users.constants.js';
 import { ConversationStore } from './conversation.store.js';
+import { ConversationsService } from './conversations.service.js';
 
 /** How many past messages to send. Even number = whole user/assistant pairs. */
 const MAX_HISTORY_MESSAGES = 20;
 
+/** Sidebar titles: the first message, cut to this many characters. */
+const TITLE_MAX_LENGTH = 60;
+
 /** What the API returns for one chat turn. */
 export interface ChatReply {
-  session_id: string;
+  conversation_id: string;
   reply: string;
   model: string;
   usage: LlmUsage;
@@ -36,6 +33,7 @@ export class ChatService {
   constructor(
     @Inject(LLM_PROVIDER) private readonly llm: LlmProvider,
     private readonly store: ConversationStore,
+    private readonly conversations: ConversationsService,
     config: ConfigService,
   ) {
     this.systemPrompt = config.get<string>(
@@ -44,19 +42,15 @@ export class ChatService {
     );
   }
 
-  async chat(message: string, sessionId?: string): Promise<ChatReply> {
-    const userId = DEV_USER_ID; // Step 4: the real user making the request
-
-    // 1. Find the conversation (it must belong to this user), or start one
-    let conversationId: string;
-    if (sessionId) {
-      await this.assertOwned(sessionId, userId);
-      conversationId = sessionId;
+  async chat(userId: string, message: string, conversationId?: string): Promise<ChatReply> {
+    // 1. Use the given conversation (must be this user's), or start a new one
+    if (conversationId) {
+      await this.conversations.assertOwned(conversationId, userId);
     } else {
-      conversationId = (await this.store.create(userId)).id;
+      conversationId = (await this.store.create(userId, makeTitle(message))).id;
     }
 
-    // 2. Load recent history from the database (the LLM itself remembers nothing)
+    // 2. Load recent history (a new conversation simply has none: [])
     const history = await this.store.recentMessages(conversationId, MAX_HISTORY_MESSAGES);
 
     // 3. Build the prompt: rules + recent history + new message
@@ -83,29 +77,19 @@ export class ChatService {
 
     // 6. Return our public shape
     return {
-      session_id: conversationId,
+      conversation_id: conversationId,
       reply: result.text,
       model: result.model,
       usage: result.usage,
       latency_ms: result.latencyMs,
     };
   }
+}
 
-  async history(sessionId: string): Promise<ChatMessage[]> {
-    await this.assertOwned(sessionId, DEV_USER_ID);
-    return this.store.allMessages(sessionId);
-  }
-
-  async clear(sessionId: string): Promise<{ cleared: true }> {
-    const deleted = await this.store.delete(sessionId, DEV_USER_ID);
-    if (!deleted) throw new NotFoundException('Conversation not found');
-    return { cleared: true };
-  }
-
-  /** 404 if the conversation doesn't exist OR belongs to someone else. */
-  private async assertOwned(conversationId: string, userId: string): Promise<void> {
-    if (!(await this.store.exists(conversationId, userId))) {
-      throw new NotFoundException('Conversation not found');
-    }
-  }
+/** "Explain dependency injection in NestJS with..." from the first message. */
+function makeTitle(message: string): string {
+  const oneLine = message.replace(/\s+/g, ' ').trim();
+  return oneLine.length <= TITLE_MAX_LENGTH
+    ? oneLine
+    : `${oneLine.slice(0, TITLE_MAX_LENGTH - 1).trimEnd()}…`;
 }

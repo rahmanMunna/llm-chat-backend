@@ -38,6 +38,18 @@
     <h2 class="sidebar-heading">Chats</h2>
     <ul class="conv-list" id="conversation-list"></ul>
     <p class="sidebar-empty" id="sidebar-empty">Your chats will appear here.</p>
+
+    <!-- What the assistant remembers about you, across all chats -->
+    <details class="memory-panel" id="memory-panel">
+      <summary>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a6 6 0 0 0-3.5 10.9V17h7v-3.1A6 6 0 0 0 12 3Z"/><path d="M9.5 21h5"/></svg>
+        Memory
+        <span class="memory-count" id="memory-count">0</span>
+      </summary>
+      <p class="memory-help">Facts learned from your chats. Every new chat starts with them.</p>
+      <ul class="memory-list" id="memory-list"></ul>
+      <p class="sidebar-empty" id="memory-empty">Nothing yet. Tell me about yourself, like your name or what you're working on.</p>
+    </details>
   </aside>
   <div class="sidebar-backdrop" id="sidebar-backdrop" hidden></div>
 
