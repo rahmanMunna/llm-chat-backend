@@ -1,0 +1,646 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>LLM chat: one request, step by step</title>
+<style>
+  :root {
+    --paper: #f3f5f2; --surface: #ffffff; --ink: #16211d; --muted: #5e6b66; --line: #d9e0dc;
+    --accent: #0b6b4f; --accent-soft: #dcede5; --danger: #c8243a; --danger-soft: #fbe7ea;
+    --code-bg: #eef2ef; --new: #fff4cf; --new-line: #e0b74a;
+    --font: "Instrument Sans", system-ui, "Segoe UI", sans-serif;
+    --mono: "JetBrains Mono", ui-monospace, Consolas, monospace;
+    --browser: #2f6db0; --backend: #0b6b4f; --llm: #8a4fb3; --database: #b06a1f;
+    --on-color: #ffffff;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --paper: #0e1613; --surface: #15201c; --ink: #e4ece8; --muted: #8fa29a; --line: #26342f;
+      --accent: #46c08f; --accent-soft: #1c3a2f; --danger: #ff6b7d; --danger-soft: #3a1c21;
+      --code-bg: #101b17; --new: #3a3317; --new-line: #b8942f;
+      --browser: #6fa6e0; --backend: #46c08f; --llm: #c08ae6; --database: #e0a056;
+      --on-color: #0e1613;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--paper); color: var(--ink); font-family: var(--font); font-size: 15px; line-height: 1.55; }
+  button { font: inherit; color: inherit; cursor: pointer; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+  header { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; padding: 14px 24px; border-bottom: 1px solid var(--line); background: var(--surface); }
+  header h1 { font-size: 18px; margin: 0; font-weight: 600; }
+  .scenarios { display: flex; gap: 6px; flex-wrap: wrap; }
+  .scenario { padding: 6px 14px; border: 1px solid var(--line); border-radius: 18px; background: var(--paper); font-size: 14px; }
+  .scenario[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--on-color); }
+  .controls { margin-left: auto; display: flex; gap: 6px; align-items: center; }
+  .ctl { padding: 6px 14px; border: 1px solid var(--line); border-radius: 18px; background: var(--surface); font-size: 14px; }
+  .ctl.primary { background: var(--accent); color: var(--on-color); border-color: var(--accent); font-weight: 500; }
+  .ctl:disabled { opacity: .4; cursor: not-allowed; }
+  .counter { font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; min-width: 72px; text-align: right; }
+
+  .layout { display: grid; grid-template-columns: 300px 1fr; min-height: calc(100vh - 62px); }
+  nav { border-right: 1px solid var(--line); background: var(--surface); padding: 12px 8px; overflow-y: auto; max-height: calc(100vh - 62px); position: sticky; top: 0; }
+  .scenario-note { margin: 4px 10px 12px; font-size: 13px; color: var(--muted); }
+  .steps { list-style: none; margin: 0; padding: 0; counter-reset: s; }
+  .steps li button { width: 100%; display: flex; gap: 10px; align-items: flex-start; text-align: left; padding: 7px 10px; border: 0; border-radius: 8px; background: transparent; font-size: 13.5px; }
+  .steps li button:hover { background: var(--paper); }
+  .steps li button[aria-current="step"] { background: var(--accent-soft); font-weight: 500; }
+  .steps .num { flex: 0 0 22px; height: 22px; border-radius: 11px; display: grid; place-items: center; font-size: 12px; color: var(--on-color); font-variant-numeric: tabular-nums; }
+  .steps .past .num { opacity: .55; }
+
+  main { padding: 20px 24px 40px; min-width: 0; }
+  .step-card { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 18px 20px; margin-bottom: 18px; }
+  .phase { display: inline-block; font-size: 12.5px; font-weight: 600; padding: 2px 10px; border-radius: 10px; color: var(--on-color); }
+  .step-card h2 { font-size: 22px; line-height: 1.25; margin: 8px 0 8px; font-weight: 600; letter-spacing: -.01em; }
+  .step-card p { margin: 0 0 10px; max-width: 78ch; }
+  .why { margin: 6px 0 0; padding: 10px 14px; border-left: 3px solid var(--accent); background: var(--paper); border-radius: 0; font-size: 14px; max-width: 78ch; }
+  .code-refs { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 4px; }
+  .code-ref { font-family: var(--mono); font-size: 12.5px; background: var(--code-bg); border: 1px solid var(--line); border-radius: 6px; padding: 2px 8px; }
+  .code-ref b { font-weight: 500; color: var(--accent); }
+  .changed-line { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 12px; font-size: 13.5px; color: var(--muted); }
+  .jump { padding: 2px 10px; border: 1px solid var(--new-line); border-radius: 12px; background: var(--new); font-size: 13px; }
+
+  .panels { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 14px; }
+  .panel { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; min-width: 0; transition: border-color .2s; }
+  .panel.wide { grid-column: 1 / -1; }
+  .panel.changed { border-color: var(--new-line); box-shadow: 0 0 0 2px var(--new) inset; }
+  .panel-head { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+  .panel-head h3 { margin: 0; font-size: 14.5px; font-weight: 600; }
+  .dot { width: 9px; height: 9px; border-radius: 50%; }
+  .badge { margin-left: auto; font-size: 12px; padding: 1px 8px; border-radius: 9px; background: var(--new); color: var(--ink); border: 1px solid var(--new-line); }
+  .badge[hidden] { display: none; }
+  .sub { font-size: 12.5px; color: var(--muted); margin: 8px 0 4px; }
+  .empty { color: var(--muted); font-size: 13.5px; font-style: italic; }
+
+  pre { margin: 0; padding: 10px 12px; background: var(--code-bg); border-radius: 8px; font-family: var(--mono); font-size: 12.5px; line-height: 1.5; overflow-x: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
+
+  .screen { background: var(--paper); border-radius: 8px; padding: 10px; display: flex; flex-direction: column; gap: 6px; min-height: 64px; }
+  .bubble { max-width: 85%; padding: 6px 11px; border-radius: 14px; font-size: 13.5px; }
+  .bubble.user { align-self: flex-end; background: var(--accent-soft); }
+  .bubble.assistant { align-self: flex-start; background: var(--surface); border: 1px solid var(--line); }
+  .bubble.typing { align-self: flex-start; color: var(--muted); font-style: italic; }
+  .bubble.error { align-self: stretch; background: var(--danger-soft); color: var(--ink); border-radius: 8px; }
+  .bubble.memory { align-self: stretch; background: var(--surface); border: 1px dashed var(--accent); border-radius: 8px; font-size: 13px; }
+
+  table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+  th, td { text-align: left; padding: 4px 6px; border-bottom: 1px solid var(--line); vertical-align: top; overflow-wrap: anywhere; }
+  th { color: var(--muted); font-weight: 500; }
+  td.k { font-family: var(--mono); white-space: nowrap; color: var(--muted); }
+  td.v { font-family: var(--mono); }
+  tr.new td { background: var(--new); }
+  tr.updated td { background: var(--new); }
+  .db-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 12px; }
+  .db-table h4 { margin: 0 0 4px; font-size: 13px; font-family: var(--mono); font-weight: 500; }
+
+  .prompt-msg { display: grid; grid-template-columns: 86px 1fr; gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--line); font-size: 13px; }
+  .prompt-msg:last-child { border-bottom: 0; }
+  .role { font-family: var(--mono); font-size: 12px; padding: 1px 6px; border-radius: 5px; background: var(--code-bg); height: fit-content; text-align: center; }
+  .prompt-msg .content { white-space: pre-wrap; }
+
+  footer.keys { margin-top: 18px; font-size: 13px; color: var(--muted); }
+  kbd { font-family: var(--mono); font-size: 12px; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4px; padding: 0 5px; background: var(--surface); }
+
+  @media (max-width: 900px) {
+    .layout { grid-template-columns: 1fr; }
+    nav { position: static; max-height: 240px; border-right: 0; border-bottom: 1px solid var(--line); }
+    .controls { margin-left: 0; }
+  }
+  @media (prefers-reduced-motion: reduce) { .panel { transition: none; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>One chat request, step by step</h1>
+  <div class="scenarios" id="scenarios" role="group" aria-label="Scenario"></div>
+  <div class="controls">
+    <button class="ctl" id="prev" type="button">Back</button>
+    <button class="ctl primary" id="next" type="button">Next step</button>
+    <button class="ctl" id="play" type="button">Play</button>
+    <span class="counter" id="counter"></span>
+  </div>
+</header>
+
+<div class="layout">
+  <nav aria-label="Steps">
+    <p class="scenario-note" id="scenario-note"></p>
+    <ol class="steps" id="steps"></ol>
+  </nav>
+
+  <main>
+    <section class="step-card" aria-live="polite">
+      <span class="phase" id="phase"></span>
+      <h2 id="title"></h2>
+      <p id="text"></p>
+      <div class="code-refs" id="code"></div>
+      <p class="why" id="why"></p>
+      <div class="changed-line" id="changed-line"></div>
+    </section>
+
+    <div class="panels">
+      <section class="panel" id="p-browser">
+        <div class="panel-head"><span class="dot" style="background:var(--browser)"></span><h3>Browser</h3><span class="badge" hidden>changed</span></div>
+        <div class="sub">What the user sees</div>
+        <div class="screen" id="screen"></div>
+        <div class="sub">localStorage</div>
+        <table id="storage"></table>
+      </section>
+
+      <section class="panel" id="p-http">
+        <div class="panel-head"><span class="dot" style="background:var(--browser)"></span><h3>HTTP between browser and backend</h3><span class="badge" hidden>changed</span></div>
+        <div class="sub">Request</div><pre id="http-req"></pre>
+        <div class="sub">Response</div><pre id="http-res"></pre>
+      </section>
+
+      <section class="panel" id="p-server">
+        <div class="panel-head"><span class="dot" style="background:var(--backend)"></span><h3>Backend: values in memory</h3><span class="badge" hidden>changed</span></div>
+        <table id="server"></table>
+      </section>
+
+      <section class="panel" id="p-prompt">
+        <div class="panel-head"><span class="dot" style="background:var(--backend)"></span><h3>The prompt (messages array)</h3><span class="badge" hidden>changed</span></div>
+        <div id="prompt"></div>
+      </section>
+
+      <section class="panel wide" id="p-llm">
+        <div class="panel-head"><span class="dot" style="background:var(--llm)"></span><h3>LLM call (OpenRouter)</h3><span class="badge" hidden>changed</span></div>
+        <div class="db-grid">
+          <div><div class="sub">Request we send</div><pre id="llm-req"></pre></div>
+          <div><div class="sub">Response we get</div><pre id="llm-res"></pre></div>
+        </div>
+      </section>
+
+      <section class="panel wide" id="p-db">
+        <div class="panel-head"><span class="dot" style="background:var(--database)"></span><h3>PostgreSQL</h3><span class="badge" hidden>changed</span></div>
+        <div class="db-grid" id="db"></div>
+      </section>
+    </div>
+
+    <footer class="keys">Keys: <kbd>→</kbd> next, <kbd>←</kbd> back, <kbd>Space</kbd> play/pause. Highlighted panels and rows changed in this step.</footer>
+  </main>
+</div>
+
+<script>
+// ============================================================
+// Data
+// ============================================================
+const USER = '3f1c2b9e-8a4d-4c2e-9b1a-7d6e5f4a3b2c';
+const CONV1 = '7c9e6679-7425-40de-944b-e07fc1f90ae7';
+const CONV2 = 'b2d4f6a8-1c3e-4a5b-8d7f-9e0a1b2c3d4e';
+const SYSTEM = 'You are a helpful assistant for software engineers. Answer clearly and briefly.';
+const MEMORY_HEADER = '\n\nWhat you remember about this user from earlier conversations\n(use it when relevant; do not list it unless asked):';
+const PHASES = {
+  Browser: 'var(--browser)', Backend: 'var(--backend)', LLM: 'var(--llm)',
+  Database: 'var(--database)', Background: 'var(--muted)',
+};
+const short = (id) => id.slice(0, 8) + '…';
+
+function emptyState() {
+  return {
+    screen: [], storage: { user_id: null, conversation_id: null },
+    httpReq: null, httpRes: null, server: {}, prompt: null, llmReq: null, llmRes: null,
+    db: { users: [], conversations: [], messages: [], memories: [] },
+  };
+}
+
+function seededState({ withConv2 = false } = {}) {
+  const s = emptyState();
+  s.storage.user_id = USER;
+  s.db.users = [{ id: short(USER), created_at: '18:02:11' }];
+  s.db.conversations = [{ id: short(CONV1), user_id: short(USER), title: 'Hi, my name is Munna and I am learning…', updated_at: '18:02:14' }];
+  s.db.messages = [
+    { id: 'm1', conversation_id: short(CONV1), role: 'user', content: 'Hi, my name is Munna and I am learning NestJS', model: '', prompt_tokens: '', created_at: '18:02:14.120' },
+    { id: 'm2', conversation_id: short(CONV1), role: 'assistant', content: 'Nice to meet you, Munna! NestJS is a great choice…', model: 'nvidia/nemotron…:free', prompt_tokens: 33, created_at: '18:02:14.123' },
+  ];
+  s.db.memories = [
+    { id: 'f1', user_id: short(USER), content: 'Name is Munna', source_conversation_id: short(CONV1) },
+    { id: 'f2', user_id: short(USER), content: 'Is learning NestJS', source_conversation_id: short(CONV1) },
+  ];
+  return s;
+}
+
+const llmRequest = (messages, extra = {}) =>
+`POST https://openrouter.ai/api/v1/chat/completions
+Authorization: Bearer sk-or-v1-••••••••  (from LLM_API_KEY)
+Content-Type: application/json
+
+${JSON.stringify({ model: 'openrouter/free', messages: messages.map(m => ({ role: m.role, content: m.content.length > 90 ? m.content.slice(0, 90) + '…' : m.content })), temperature: extra.temperature ?? 0.7, max_tokens: extra.max_tokens ?? 2048 }, null, 2)}`;
+
+// ============================================================
+// Scenarios: each step = { phase, title, text, code, why, apply(state) }
+// ============================================================
+const SCENARIOS = [
+{
+  id: 'first',
+  name: 'First message',
+  note: 'A brand-new browser sends its very first message. Watch the user, the conversation, the messages and the memory facts get created.',
+  initial: emptyState,
+  steps: [
+    { phase: 'Browser', title: 'The user types a message and presses Enter',
+      text: 'The form submit handler takes the text, draws the user bubble, disables the Send button and shows the typing dots.',
+      code: [['frontend/js/main.js', 'handleSend()'], ['frontend/js/ui.js', 'takeInput(), addUserMessage(), showTyping()']],
+      why: 'Disabling Send while waiting prevents double-sends, which would waste free-tier LLM requests.',
+      apply: s => { s.screen.push({ who: 'user', text: "Hi, my name is Munna and I'm learning NestJS" }, { who: 'typing', text: 'typing…' }); } },
+    { phase: 'Browser', title: 'The browser creates its anonymous user id',
+      text: 'There is no user_id in localStorage yet, so getUserId() generates one with crypto.randomUUID() and saves it. Every later visit reuses it.',
+      code: [['frontend/js/user.js', 'getUserId()']],
+      why: 'There is no login yet. The browser invents the id and the server accepts any valid UUID. That is identification, not verification.',
+      apply: s => { s.storage.user_id = USER; } },
+    { phase: 'Browser', title: 'The browser sends POST /api/chat',
+      text: 'api.js adds the X-User-Id header to every request. This is a new chat, so conversation_id is left out entirely.',
+      code: [['frontend/js/api.js', 'sendMessage() → request()']],
+      why: 'The browser never talks to the LLM. The API key stays on the server, and the server controls validation, storage and memory.',
+      apply: s => { s.httpReq = `POST /api/chat
+X-User-Id: ${USER}
+Content-Type: application/json
+
+{ "message": "Hi, my name is Munna and I'm learning NestJS" }`; } },
+    { phase: 'Backend', title: 'The guard identifies the user',
+      text: 'UserIdGuard runs before the controller. The header is present and is a valid UUID, so it inserts the user row if it does not exist yet (ON CONFLICT DO NOTHING) and stores the id on the request.',
+      code: [['backend/src/users/user-id.guard.ts', 'canActivate()'], ['backend/src/users/users.service.ts', 'ensureExists()']],
+      why: 'A missing or invalid header would stop here with 401. The insert is idempotent, so running it on every request is safe.',
+      apply: s => { s.db.users.push({ id: short(USER), created_at: '18:02:11' }); s.server['request.userId'] = short(USER); } },
+    { phase: 'Backend', title: 'ValidationPipe checks the body',
+      text: 'The JSON becomes a ChatRequestDto: the message is trimmed, must not be empty and must be at most 4000 characters. Unknown fields are rejected.',
+      code: [['backend/src/main.ts', 'ValidationPipe'], ['backend/src/chat/dto/chat-request.dto.ts', 'ChatRequestDto']],
+      why: 'Validate at the door: after this point the rest of the code can trust the input. The length limit is also a cost control.',
+      apply: s => { s.server['dto.message'] = "Hi, my name is Munna and I'm learning NestJS"; s.server['dto.conversation_id'] = '(none)'; } },
+    { phase: 'Backend', title: 'The controller calls ChatService.chat()',
+      text: 'The controller only handles HTTP. It reads the user id with @CurrentUserId() and passes everything to the service.',
+      code: [['backend/src/chat/chat.controller.ts', 'chat()'], ['backend/src/users/current-user-id.decorator.ts', '@CurrentUserId()']],
+      why: 'Thin controllers keep HTTP details out of business logic. When login arrives, only the guard changes.',
+      apply: s => { s.server['ChatService.chat(…)'] = 'started'; } },
+    { phase: 'Database', title: 'No conversation_id, so a new conversation is created',
+      text: 'The title is the first message, cut to 60 characters. Postgres generates the conversation id.',
+      code: [['backend/src/chat/chat.service.ts', 'step 1, makeTitle()'], ['backend/src/chat/conversation.store.ts', 'create()']],
+      why: 'With a conversation_id, the service would instead check it exists and belongs to this user (404 otherwise).',
+      apply: s => { s.db.conversations.push({ id: short(CONV1), user_id: short(USER), title: 'Hi, my name is Munna and I\'m learning…', updated_at: '18:02:11' }); s.server.conversationId = short(CONV1); } },
+    { phase: 'Database', title: 'Load history and memory facts, in parallel',
+      text: 'Last 20 messages of this chat, and all facts about this user. Both are empty for a brand-new user and chat.',
+      code: [['backend/src/chat/chat.service.ts', 'step 2, Promise.all'], ['backend/src/chat/conversation.store.ts', 'recentMessages()'], ['backend/src/memory/memory.service.ts', 'factsFor()']],
+      why: 'The LLM remembers nothing. History gives memory within a chat; facts give memory across chats.',
+      apply: s => { s.server.history = '[] (new chat)'; s.server.facts = '[] (none yet)'; } },
+    { phase: 'Backend', title: 'Build the prompt',
+      text: 'System prompt (no facts to add yet), then history (none), then the new message.',
+      code: [['backend/src/chat/chat.service.ts', 'step 3'], ['backend/src/memory/memory.service.ts', 'buildSystemPrompt()']],
+      why: 'Rules first, conversation in time order, newest message last. The system prompt comes from .env and is never stored.',
+      apply: s => { s.prompt = [{ role: 'system', content: SYSTEM }, { role: 'user', content: "Hi, my name is Munna and I'm learning NestJS" }]; } },
+    { phase: 'LLM', title: 'The provider POSTs to OpenRouter',
+      text: 'One HTTP request: the API key in the Authorization header, the prompt in the body, with a timeout. If this model failed (429, 5xx, timeout, empty answer), the next model in LLM_MODELS would be tried.',
+      code: [['backend/src/llm/openai-compatible.provider.ts', 'chat(), headers()']],
+      why: 'Only this class knows the provider exists. Changing LLM_BASE_URL switches to Groq or a local Ollama with no code change.',
+      apply: s => { s.llmReq = llmRequest(s.prompt); } },
+    { phase: 'LLM', title: 'The LLM answers',
+      text: 'The raw response: the text is in choices[0].message.content; the model that actually answered and the token counts come with it.',
+      code: [['backend/src/llm/openai-compatible.provider.ts', 'chat() Part 8']],
+      why: 'completion_tokens includes hidden reasoning. If a reasoning model ran out of max_tokens, content would be empty and the next model would be tried.',
+      apply: s => { s.llmRes = `200 OK
+${JSON.stringify({ model: 'nvidia/nemotron-3-nano-30b-a3b:free', choices: [{ message: { role: 'assistant', content: 'Nice to meet you, Munna! NestJS is a great choice…' }, finish_reason: 'stop' }], usage: { prompt_tokens: 33, completion_tokens: 61, total_tokens: 94 } }, null, 2)}`; } },
+    { phase: 'Backend', title: 'Translate into our own LlmResult',
+      text: 'The provider keeps only what we need: text, model, three token counts, and the latency it measured itself.',
+      code: [['backend/src/llm/llm-provider.interface.ts', 'LlmResult']],
+      why: 'Our format never depends on the provider. Extra fields like cost or is_byok never leak into our API.',
+      apply: s => { s.server.result = '{ text, model: "nvidia/…:free", usage: {33, 61, 94}, latencyMs: 1370 }'; } },
+    { phase: 'Database', title: 'Save the question and the answer in one transaction',
+      text: 'Two message rows are inserted and conversations.updated_at is bumped, all inside one transaction.',
+      code: [['backend/src/chat/conversation.store.ts', 'saveTurn() → dataSource.transaction()']],
+      why: 'All or nothing: a question is never saved without its answer. created_at uses clock_timestamp() so the two rows keep their order.',
+      apply: s => {
+        s.db.messages.push(
+          { id: 'm1', conversation_id: short(CONV1), role: 'user', content: "Hi, my name is Munna and I'm learning NestJS", model: '', prompt_tokens: '', created_at: '18:02:14.120' },
+          { id: 'm2', conversation_id: short(CONV1), role: 'assistant', content: 'Nice to meet you, Munna! NestJS is a great choice…', model: 'nvidia/nemotron…:free', prompt_tokens: 33, created_at: '18:02:14.123' });
+        s.db.conversations[0].updated_at = '18:02:14';
+      } },
+    { phase: 'Backend', title: 'The reply goes back to the browser',
+      text: 'ChatService returns our public shape and Nest sends it as JSON. The new conversation_id is included.',
+      code: [['backend/src/chat/chat.service.ts', 'step 6']],
+      why: 'The browser keeps conversation_id and sends it with every next message. That is how a stateless HTTP API continues a conversation.',
+      apply: s => { s.httpRes = `200 OK
+{
+  "conversation_id": "${CONV1}",
+  "reply": "Nice to meet you, Munna! NestJS is a great choice…",
+  "model": "nvidia/nemotron-3-nano-30b-a3b:free",
+  "usage": { "prompt_tokens": 33, "completion_tokens": 61, "total_tokens": 94 },
+  "latency_ms": 1370
+}`; s.server['ChatService.chat(…)'] = 'returned'; } },
+    { phase: 'Browser', title: 'The browser shows the reply',
+      text: 'It saves conversation_id, draws the reply with safe markdown and the receipt line, updates the context meter and refreshes the sidebar.',
+      code: [['frontend/js/main.js', 'handleSend()'], ['frontend/js/session.js', 'saveConversationId()'], ['frontend/js/ui.js', 'addAssistantMessage(), updateMeter()']],
+      why: 'Model output is untrusted: it is inserted with textContent and safe DOM building, never innerHTML.',
+      apply: s => { s.screen = s.screen.filter(b => b.who !== 'typing'); s.screen.push({ who: 'assistant', text: 'Nice to meet you, Munna! NestJS is a great choice…  (nvidia/…:free · 1.4 s · 33 in, 61 out)' }); s.storage.conversation_id = CONV1; } },
+    { phase: 'Background', title: 'Memory: a second, hidden LLM call',
+      text: 'The message contains first-person words ("my", "I\'m"), so extraction runs in the background. The user already has the reply; nobody waits for this.',
+      code: [['backend/src/memory/memory.service.ts', 'learnInBackground() → mightContainFacts() → learn()']],
+      why: 'Not awaited, with .catch(): if extraction fails, the chat is unaffected. temperature 0 for consistent JSON.',
+      apply: s => { s.llmReq = llmRequest([{ role: 'system', content: 'You maintain long-term memory for a personal assistant. … Reply with JSON only: {"facts": ["..."]}' }, { role: 'user', content: 'KNOWN FACTS:\n(none)\n\nUSER MESSAGE:\n"""\nHi, my name is Munna and I\'m learning NestJS\n"""' }], { temperature: 0, max_tokens: 1024 }); s.llmRes = null; } },
+    { phase: 'Database', title: 'Parse the JSON and save new facts',
+      text: 'The model wrapped the JSON in a code fence. parseFacts() finds the {...} block, parses it safely, drops duplicates, and the facts are inserted for this user.',
+      code: [['backend/src/memory/memory.service.ts', 'parseFacts(), learn()']],
+      why: 'Facts belong to the user, not the chat, so every future chat can use them.',
+      apply: s => { s.llmRes = '200 OK\n"Sure! Here is the JSON:\\n```json\\n{\\"facts\\": [\\"Name is Munna\\", \\"Is learning NestJS\\"]}\\n```"';
+        s.db.memories.push(
+          { id: 'f1', user_id: short(USER), content: 'Name is Munna', source_conversation_id: short(CONV1) },
+          { id: 'f2', user_id: short(USER), content: 'Is learning NestJS', source_conversation_id: short(CONV1) }); } },
+    { phase: 'Browser', title: 'The Memory panel shows the new facts',
+      text: 'Four seconds after the reply, the page asks GET /api/memories again and the panel shows 2 facts.',
+      code: [['frontend/js/memory.js', 'refreshMemoriesSoon()']],
+      why: 'Users can see and delete everything the assistant remembers about them.',
+      apply: s => { s.screen.push({ who: 'memory', text: 'Memory (2): Name is Munna · Is learning NestJS' }); s.httpReq = `GET /api/memories\nX-User-Id: ${USER}`; s.httpRes = '200 OK\n[ { "content": "Name is Munna" }, { "content": "Is learning NestJS" } ]'; } },
+  ],
+},
+{
+  id: 'newchat',
+  name: 'New chat remembers you',
+  note: 'Later, the same browser starts a NEW chat and asks "What do you know about me?". There is no history in this chat, yet the facts reach the model through the system prompt.',
+  initial: () => seededState(),
+  steps: [
+    { phase: 'Browser', title: 'New chat: the user asks a question',
+      text: 'New chat cleared conversation_id. The user id is already in localStorage.',
+      code: [['frontend/js/main.js', 'startNewChat(), handleSend()']],
+      why: '"New chat" deletes nothing. The old chat stays in the sidebar.',
+      apply: s => { s.screen.push({ who: 'user', text: 'What do you know about me?' }, { who: 'typing', text: 'typing…' }); } },
+    { phase: 'Browser', title: 'POST /api/chat without conversation_id',
+      text: 'Same user header as before, no conversation id.',
+      code: [['frontend/js/api.js', 'sendMessage()']],
+      why: 'The server will create a second conversation for the same user.',
+      apply: s => { s.httpReq = `POST /api/chat\nX-User-Id: ${USER}\n\n{ "message": "What do you know about me?" }`; } },
+    { phase: 'Backend', title: 'Guard: the user already exists',
+      text: 'INSERT ... ON CONFLICT DO NOTHING changes nothing, because the row exists.',
+      code: [['backend/src/users/user-id.guard.ts', 'canActivate()']],
+      why: 'Idempotent: safe to run on every request.',
+      apply: s => { s.server['request.userId'] = short(USER) + '  (existing)'; } },
+    { phase: 'Database', title: 'A second conversation is created',
+      text: 'Same user, new conversation id and title.',
+      code: [['backend/src/chat/conversation.store.ts', 'create()']],
+      why: 'Conversations belong to a user; a user has many.',
+      apply: s => { s.db.conversations.push({ id: short(CONV2), user_id: short(USER), title: 'What do you know about me?', updated_at: '09:15:02' }); s.server.conversationId = short(CONV2); } },
+    { phase: 'Database', title: 'History is empty, but facts are found',
+      text: 'This chat has no messages yet. The user has 2 facts from the first chat.',
+      code: [['backend/src/chat/conversation.store.ts', 'recentMessages()'], ['backend/src/memory/memory.service.ts', 'factsFor()']],
+      why: 'History is per chat; facts are per user. That difference is the whole memory feature.',
+      apply: s => { s.server.history = '[] (new chat)'; s.server.facts = '["Name is Munna", "Is learning NestJS"]'; } },
+    { phase: 'Backend', title: 'The facts are added to the system prompt',
+      text: 'buildSystemPrompt() appends a short header and one line per fact.',
+      code: [['backend/src/memory/memory.service.ts', 'buildSystemPrompt()']],
+      why: 'This is exactly why a brand-new chat knows your name. Each fact costs tokens in every request, so they are capped at 50.',
+      apply: s => { s.prompt = [{ role: 'system', content: SYSTEM + MEMORY_HEADER + '\n- Name is Munna\n- Is learning NestJS' }, { role: 'user', content: 'What do you know about me?' }]; } },
+    { phase: 'LLM', title: 'LLM call with the memory in the prompt',
+      text: 'Same request shape as always; the facts travel inside the system message.',
+      code: [['backend/src/llm/openai-compatible.provider.ts', 'chat()']],
+      why: 'The model has no memory of the first chat. It only knows what we send now.',
+      apply: s => { s.llmReq = llmRequest(s.prompt); s.llmRes = `200 OK\n${JSON.stringify({ model: 'z-ai/glm-4.5-air:free', choices: [{ message: { content: "You're Munna, and you're learning NestJS." } }], usage: { prompt_tokens: 71, completion_tokens: 14, total_tokens: 85 } }, null, 2)}`; } },
+    { phase: 'Database', title: 'Save the turn in the new conversation',
+      text: 'Two rows, linked to the second conversation.',
+      code: [['backend/src/chat/conversation.store.ts', 'saveTurn()']],
+      why: 'Same transaction rule as every turn.',
+      apply: s => { s.db.messages.push(
+        { id: 'm3', conversation_id: short(CONV2), role: 'user', content: 'What do you know about me?', model: '', prompt_tokens: '', created_at: '09:15:04.410' },
+        { id: 'm4', conversation_id: short(CONV2), role: 'assistant', content: "You're Munna, and you're learning NestJS.", model: 'z-ai/glm-4.5-air:free', prompt_tokens: 71, created_at: '09:15:04.413' });
+        s.db.conversations[1].updated_at = '09:15:04'; } },
+    { phase: 'Browser', title: 'The new chat answers with your name',
+      text: 'The reply is shown; this chat now appears at the top of the sidebar.',
+      code: [['frontend/js/main.js', 'handleSend(), refreshSidebar()']],
+      why: 'Memory across chats, without the model remembering anything.',
+      apply: s => { s.httpRes = `200 OK\n{ "conversation_id": "${CONV2}", "reply": "You're Munna, and you're learning NestJS.", ... }`; s.screen = s.screen.filter(b => b.who !== 'typing'); s.screen.push({ who: 'assistant', text: "You're Munna, and you're learning NestJS." }); s.storage.conversation_id = CONV2; } },
+    { phase: 'Background', title: 'Extraction runs, finds nothing new',
+      text: '"me" is a first-person word, so extraction runs. The model sees the known facts and returns an empty list. Nothing is saved.',
+      code: [['backend/src/memory/memory.service.ts', 'learn(), parseFacts()']],
+      why: 'Duplicates are avoided twice: the model is told the known facts, and the code also drops exact matches.',
+      apply: s => { s.llmReq = llmRequest([{ role: 'system', content: 'You maintain long-term memory… {"facts": ["..."]}' }, { role: 'user', content: 'KNOWN FACTS:\n- Name is Munna\n- Is learning NestJS\n\nUSER MESSAGE:\n"""\nWhat do you know about me?\n"""' }], { temperature: 0, max_tokens: 1024 }); s.llmRes = '200 OK\n{"facts": []}'; } },
+  ],
+},
+{
+  id: 'failure',
+  name: 'LLM fails (502)',
+  note: 'A follow-up in the first chat, but every model fails. Watch the fallback, the 502, and the database staying unchanged.',
+  initial: () => { const s = seededState(); s.storage.conversation_id = CONV1; s.screen = [{ who: 'user', text: "Hi, my name is Munna and I'm learning NestJS" }, { who: 'assistant', text: 'Nice to meet you, Munna! NestJS is a great choice…' }]; return s; },
+  steps: [
+    { phase: 'Browser', title: 'Follow-up in an existing chat',
+      text: 'This time conversation_id is sent, because the chat already exists.',
+      code: [['frontend/js/api.js', 'sendMessage(message, conversationId)']],
+      why: 'Continuing a chat = sending its id back.',
+      apply: s => { s.screen.push({ who: 'user', text: 'Can you show a short example?' }, { who: 'typing', text: 'typing…' }); s.httpReq = `POST /api/chat\nX-User-Id: ${USER}\n\n{ "message": "Can you show a short example?",\n  "conversation_id": "${CONV1}" }`; } },
+    { phase: 'Backend', title: 'Ownership check passes',
+      text: 'The conversation exists and its user_id matches, so the turn continues. Another user sending this id would get 404.',
+      code: [['backend/src/chat/conversations.service.ts', 'assertOwned()'], ['backend/src/chat/conversation.store.ts', 'exists()']],
+      why: '404, not 403: a 403 would confirm that the chat exists.',
+      apply: s => { s.server['request.userId'] = short(USER); s.server.conversationId = short(CONV1) + '  (owned ✓)'; } },
+    { phase: 'Backend', title: 'Prompt with history and facts',
+      text: 'This time history has 2 messages, and the 2 facts are in the system prompt.',
+      code: [['backend/src/chat/chat.service.ts', 'steps 2–3']],
+      why: 'Prompt tokens grow with every turn, which is why history is capped at 20 messages.',
+      apply: s => { s.server.history = '2 messages'; s.server.facts = '2 facts'; s.prompt = [{ role: 'system', content: SYSTEM + MEMORY_HEADER + '\n- Name is Munna\n- Is learning NestJS' }, { role: 'user', content: "Hi, my name is Munna and I'm learning NestJS" }, { role: 'assistant', content: 'Nice to meet you, Munna! NestJS is a great choice…' }, { role: 'user', content: 'Can you show a short example?' }]; } },
+    { phase: 'LLM', title: 'Model 1 is rate-limited (429)',
+      text: 'The provider logs a warning and tries the next model in LLM_MODELS.',
+      code: [['backend/src/llm/openai-compatible.provider.ts', 'chat() Part 7']],
+      why: 'A 429 is per model, so another model may work. A 401 (wrong key) would stop immediately instead.',
+      apply: s => { s.llmReq = llmRequest(s.prompt); s.llmRes = '429 Too Many Requests\n→ WARN openrouter/free failed (HTTP 429), trying next model'; } },
+    { phase: 'LLM', title: 'Model 2 times out',
+      text: 'No response within LLM_TIMEOUT_MS. AbortSignal.timeout cancels the request.',
+      code: [['backend/src/llm/openai-compatible.provider.ts', 'AbortSignal.timeout()']],
+      why: 'fetch has no timeout by default; without it, a stuck model would hang the request forever.',
+      apply: s => { s.llmRes = '(no response after 60000 ms)\n→ WARN z-ai/glm-4.5-air:free failed (timeout), trying next model\n→ no models left: throw LlmError("All models failed: openrouter/free: HTTP 429 | z-ai/glm-4.5-air:free: timeout")'; } },
+    { phase: 'Backend', title: 'ChatService turns it into a 502',
+      text: 'The detailed error goes to the server log. The user gets a short, safe message.',
+      code: [['backend/src/chat/chat.service.ts', 'step 4 catch → BadGatewayException']],
+      why: '502 = "a service I depend on failed". Provider details stay out of the response.',
+      apply: s => { s.server.error = 'LlmError → 502 Bad Gateway'; s.httpRes = '502 Bad Gateway\n{ "statusCode": 502,\n  "message": "The AI service is unavailable right now. Please try again.",\n  "error": "Bad Gateway" }'; } },
+    { phase: 'Database', title: 'Nothing was saved',
+      text: 'saveTurn() never ran, so the database is exactly as before: no half-saved turn. Memory learning also never started.',
+      code: [['backend/src/chat/chat.service.ts', 'step 5 is after the LLM call']],
+      why: 'The next attempt will see clean history: no question without an answer.',
+      apply: s => { s.server['saved?'] = 'no (nothing written)'; } },
+    { phase: 'Browser', title: 'The page shows an error with "Try again"',
+      text: 'The user\'s message stays on screen. Try again re-sends it without drawing it twice.',
+      code: [['frontend/js/main.js', 'handleSend() catch'], ['frontend/js/ui.js', 'addError()']],
+      why: 'Errors explain what happened and offer the next action.',
+      apply: s => { s.screen = s.screen.filter(b => b.who !== 'typing'); s.screen.push({ who: 'error', text: 'The AI service did not answer. The AI service is unavailable right now. Please try again.   [Try again]' }); } },
+  ],
+},
+];
+
+// ============================================================
+// Engine: build all states up front, then render by index
+// ============================================================
+const clone = (o) => JSON.parse(JSON.stringify(o));
+let scenario = SCENARIOS[0];
+let states = [];   // states[i] = state AFTER step i; states[-1] handled as initial
+let initialState = null;
+let index = 0;
+let timer = null;
+
+function build() {
+  initialState = scenario.initial();
+  states = [];
+  let s = clone(initialState);
+  for (const step of scenario.steps) {
+    s = clone(s);
+    step.apply(s);
+    states.push(s);
+  }
+}
+
+const $ = (id) => document.getElementById(id);
+function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+
+function renderScenarioButtons() {
+  const box = $('scenarios');
+  box.replaceChildren(...SCENARIOS.map(sc => {
+    const b = el('button', 'scenario', sc.name);
+    b.type = 'button';
+    b.setAttribute('aria-pressed', String(sc === scenario));
+    b.addEventListener('click', () => { stop(); scenario = sc; index = 0; build(); renderAll(); });
+    return b;
+  }));
+}
+
+function renderStepList() {
+  $('scenario-note').textContent = scenario.note;
+  $('steps').replaceChildren(...scenario.steps.map((st, i) => {
+    const li = el('li', i < index ? 'past' : '');
+    const b = el('button');
+    b.type = 'button';
+    if (i === index) b.setAttribute('aria-current', 'step');
+    const num = el('span', 'num', String(i + 1));
+    num.style.background = PHASES[st.phase];
+    b.append(num, el('span', '', st.title));
+    b.addEventListener('click', () => { stop(); index = i; renderAll(); });
+    li.append(b);
+    return li;
+  }));
+  const current = $('steps').children[index];
+  if (current) current.scrollIntoView({ block: 'nearest' });
+}
+
+function renderCard() {
+  const st = scenario.steps[index];
+  const ph = $('phase'); ph.textContent = st.phase; ph.style.background = PHASES[st.phase];
+  $('title').textContent = st.title;
+  $('text').textContent = st.text;
+  $('code').replaceChildren(...st.code.map(([file, fn]) => {
+    const c = el('span', 'code-ref'); c.append(document.createTextNode(file + '  '));
+    const b = el('b', '', fn); c.append(b); return c;
+  }));
+  $('why').textContent = 'Why: ' + st.why;
+  $('counter').textContent = `Step ${index + 1} / ${scenario.steps.length}`;
+  $('prev').disabled = index === 0;
+  $('next').disabled = index === scenario.steps.length - 1;
+}
+
+function markPanel(id, changed) {
+  const p = $(id);
+  p.classList.toggle('changed', changed);
+  p.querySelector('.badge').hidden = !changed;
+}
+
+function kvTable(table, obj, prevObj) {
+  const entries = Object.entries(obj);
+  if (!entries.length) { table.replaceChildren(rowEmpty('Nothing yet')); return; }
+  table.replaceChildren(...entries.map(([k, v]) => {
+    const tr = el('tr');
+    if (!prevObj || JSON.stringify(prevObj[k]) !== JSON.stringify(v)) tr.className = 'new';
+    tr.append(el('td', 'k', k), el('td', 'v', v == null ? '(empty)' : String(v)));
+    return tr;
+  }));
+}
+function rowEmpty(text) { const tr = el('tr'); const td = el('td', 'empty', text); tr.append(td); return tr; }
+
+function renderAll() {
+  renderScenarioButtons();
+  renderStepList();
+  renderCard();
+  const s = states[index];
+  const p = index === 0 ? initialState : states[index - 1];
+  const changed = (a, b) => JSON.stringify(a) !== JSON.stringify(b);
+
+  // Browser
+  const screen = $('screen');
+  if (!s.screen.length) screen.replaceChildren(el('div', 'empty', 'Empty chat'));
+  else screen.replaceChildren(...s.screen.map(b => el('div', 'bubble ' + b.who, b.text)));
+  kvTable($('storage'), { user_id: s.storage.user_id, conversation_id: s.storage.conversation_id }, p.storage);
+  markPanel('p-browser', changed(s.screen, p.screen) || changed(s.storage, p.storage));
+
+  // HTTP
+  $('http-req').textContent = s.httpReq ?? '(nothing sent yet)';
+  $('http-res').textContent = s.httpRes ?? '(no response yet)';
+  markPanel('p-http', changed(s.httpReq, p.httpReq) || changed(s.httpRes, p.httpRes));
+
+  // Server
+  kvTable($('server'), s.server, p.server);
+  markPanel('p-server', changed(s.server, p.server));
+
+  // Prompt
+  const pr = $('prompt');
+  if (!s.prompt) pr.replaceChildren(el('div', 'empty', 'Not built yet'));
+  else pr.replaceChildren(...s.prompt.map(m => {
+    const row = el('div', 'prompt-msg');
+    row.append(el('span', 'role', m.role), el('span', 'content', m.content));
+    return row;
+  }));
+  markPanel('p-prompt', changed(s.prompt, p.prompt));
+
+  // LLM
+  $('llm-req').textContent = s.llmReq ?? '(no LLM call yet)';
+  $('llm-res').textContent = s.llmRes ?? '(waiting)';
+  markPanel('p-llm', changed(s.llmReq, p.llmReq) || changed(s.llmRes, p.llmRes));
+
+  // Database
+  const db = $('db');
+  db.replaceChildren(...Object.entries(s.db).map(([name, rows]) => {
+    const wrap = el('div', 'db-table');
+    wrap.append(el('h4', '', `${name} (${rows.length})`));
+    const table = el('table');
+    if (!rows.length) table.append(rowEmpty('no rows'));
+    else {
+      const cols = Object.keys(rows[0]).filter(c => !(name === 'messages' && c === 'id') && !(name === 'memories' && c === 'id'));
+      const head = el('tr'); cols.forEach(c => head.append(el('th', '', c))); table.append(head);
+      const prevRows = p.db[name];
+      rows.forEach(r => {
+        const before = prevRows.find(x => x.id === r.id);
+        const tr = el('tr', !before ? 'new' : (changed(before, r) ? 'updated' : ''));
+        cols.forEach(c => tr.append(el('td', '', r[c] === '' ? '—' : String(r[c]))));
+        table.append(tr);
+      });
+    }
+    wrap.append(table);
+    return wrap;
+  }));
+  markPanel('p-db', changed(s.db, p.db));
+
+  // "Changed in this step" links (panels may be below the fold)
+  const line = $('changed-line');
+  const changedPanels = [...document.querySelectorAll('.panel.changed')];
+  if (!changedPanels.length) { line.replaceChildren(); return; }
+  line.replaceChildren(el('span', '', 'Changed in this step:'), ...changedPanels.map(panel => {
+    const b = el('button', 'jump', panel.querySelector('h3').textContent);
+    b.type = 'button';
+    b.addEventListener('click', () => panel.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'center' }));
+    return b;
+  }));
+}
+
+// ============================================================
+// Controls
+// ============================================================
+function go(delta) { const n = index + delta; if (n >= 0 && n < scenario.steps.length) { index = n; renderAll(); } }
+function stop() { clearInterval(timer); timer = null; $('play').textContent = 'Play'; }
+function play() {
+  if (timer) return stop();
+  if (index === scenario.steps.length - 1) { index = 0; renderAll(); }
+  $('play').textContent = 'Pause';
+  timer = setInterval(() => { if (index >= scenario.steps.length - 1) stop(); else go(1); }, 4000);
+}
+$('next').addEventListener('click', () => { stop(); go(1); });
+$('prev').addEventListener('click', () => { stop(); go(-1); });
+$('play').addEventListener('click', play);
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'ArrowRight') { stop(); go(1); }
+  else if (e.key === 'ArrowLeft') { stop(); go(-1); }
+  else if (e.key === ' ' && e.target === document.body) { e.preventDefault(); play(); }
+});
+
+build();
+renderAll();
+</script>
+</body>
+</html>
