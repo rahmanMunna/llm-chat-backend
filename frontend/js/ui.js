@@ -118,6 +118,14 @@ export function addError(title, detail, onRetry) {
   scrollToEnd();
 }
 
+/** Show a saved conversation (from the sidebar or after a refresh). */
+export function showHistory(messages) {
+  resetConversation();
+  messages.forEach((m) =>
+    m.role === 'user' ? addUserMessage(m.content) : addAssistantMessage(m.content),
+  );
+}
+
 /** Back to the empty "Ask a question" screen. */
 export function resetConversation() {
   [...log.children].forEach((el) => { if (el !== empty) el.remove(); });

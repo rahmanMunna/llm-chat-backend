@@ -20,60 +20,77 @@
   <link rel="stylesheet" href="css/styles.css">
 </head>
 <body>
-  <header class="topbar">
-    <div class="brand">
-      <svg class="brand-mark" viewBox="0 0 24 24" aria-hidden="true">
-        <circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="4.5"/>
-      </svg>
-      <span>LLM Chat</span>
-    </div>
-
-    <!-- The one memorable element: how much conversation we resend each turn -->
-    <div class="meter" id="meter" hidden
-      title="The model has no memory. Each message re-sends the conversation, so this grows every turn.">
-      <span class="meter-label">Context sent</span>
-      <span class="meter-track"><span class="meter-fill" id="meter-fill"></span></span>
-      <span class="meter-value" id="meter-value">0 tokens</span>
-    </div>
-
-    <div class="topbar-actions">
-      <button class="icon-btn" id="theme-toggle" type="button" aria-label="Switch to dark theme">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5Z"/></svg>
-      </button>
-      <button class="btn-secondary" id="new-chat" type="button">
+  <!-- ===== Sidebar: previous chats ===== -->
+  <aside class="sidebar" id="sidebar" aria-label="Chats">
+    <div class="sidebar-head">
+      <div class="brand">
+        <svg class="brand-mark" viewBox="0 0 24 24" aria-hidden="true">
+          <circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="4.5"/>
+        </svg>
+        <span>LLM Chat</span>
+      </div>
+      <button class="btn-new" id="new-chat" type="button">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
         New chat
       </button>
     </div>
-  </header>
 
-  <main class="conversation" id="scroller">
-    <div class="column" id="log" aria-live="polite">
-      <section class="empty" id="empty">
-        <h1>Ask a question to start</h1>
-        <p>Your messages go to our NestJS backend, which adds the conversation so far and sends it to the model.</p>
-        <div class="suggestions" id="suggestions">
-          <button type="button" class="suggestion">Explain dependency injection in NestJS with a short example</button>
-          <button type="button" class="suggestion">What does a 502 Bad Gateway error mean?</button>
-          <button type="button" class="suggestion">Say hello in Bengali and English</button>
-        </div>
-      </section>
-    </div>
-  </main>
+    <h2 class="sidebar-heading">Chats</h2>
+    <ul class="conv-list" id="conversation-list"></ul>
+    <p class="sidebar-empty" id="sidebar-empty">Your chats will appear here.</p>
+  </aside>
+  <div class="sidebar-backdrop" id="sidebar-backdrop" hidden></div>
 
-  <footer class="composer-wrap">
-    <form class="composer" id="form">
-      <label class="visually-hidden" for="input">Message</label>
-      <textarea id="input" rows="1" maxlength="4000" placeholder="Message the assistant"></textarea>
-      <button class="send" id="send" type="submit" aria-label="Send message">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h13M13 6l6 6-6 6"/></svg>
+  <!-- ===== Chat area ===== -->
+  <div class="app">
+    <header class="topbar">
+      <button class="icon-btn menu-btn" id="menu" type="button" aria-label="Show chats">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
       </button>
-    </form>
-    <div class="composer-hint">
-      <span>Enter sends. Shift+Enter adds a line.</span>
-      <span class="counter" id="counter" hidden></span>
-    </div>
-  </footer>
+
+      <!-- How much conversation we resend each turn -->
+      <div class="meter" id="meter" hidden
+        title="The model has no memory. Each message re-sends the conversation, so this grows every turn.">
+        <span class="meter-label">Context sent</span>
+        <span class="meter-track"><span class="meter-fill" id="meter-fill"></span></span>
+        <span class="meter-value" id="meter-value">0 tokens</span>
+      </div>
+
+      <div class="topbar-actions">
+        <button class="icon-btn" id="theme-toggle" type="button" aria-label="Switch to dark theme">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5Z"/></svg>
+        </button>
+      </div>
+    </header>
+
+    <main class="conversation" id="scroller">
+      <div class="column" id="log" aria-live="polite">
+        <section class="empty" id="empty">
+          <h1>Ask a question to start</h1>
+          <p>Your messages go to our NestJS backend, which adds the conversation so far and sends it to the model.</p>
+          <div class="suggestions" id="suggestions">
+            <button type="button" class="suggestion">Explain dependency injection in NestJS with a short example</button>
+            <button type="button" class="suggestion">What does a 502 Bad Gateway error mean?</button>
+            <button type="button" class="suggestion">Say hello in Bengali and English</button>
+          </div>
+        </section>
+      </div>
+    </main>
+
+    <footer class="composer-wrap">
+      <form class="composer" id="form">
+        <label class="visually-hidden" for="input">Message</label>
+        <textarea id="input" rows="1" maxlength="4000" placeholder="Message the assistant"></textarea>
+        <button class="send" id="send" type="submit" aria-label="Send message">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h13M13 6l6 6-6 6"/></svg>
+        </button>
+      </form>
+      <div class="composer-hint">
+        <span>Enter sends. Shift+Enter adds a line.</span>
+        <span class="counter" id="counter" hidden></span>
+      </div>
+    </footer>
+  </div>
 
   <script type="module" src="js/main.js"></script>
 </body>

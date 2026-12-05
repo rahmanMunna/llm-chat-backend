@@ -71,7 +71,6 @@ html, body { height: 100%; }
 body {
   margin: 0;
   display: flex;
-  flex-direction: column;
   background: var(--paper);
   color: var(--ink);
   font-family: var(--font-ui);
@@ -92,12 +91,105 @@ svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width:
 }
 
 /* ============================================================
+   Layout: sidebar on the left, chat on the right
+   ============================================================ */
+.app {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+/* ============================================================
+   Sidebar
+   ============================================================ */
+.sidebar {
+  width: 272px;
+  flex-shrink: 0;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  background: var(--surface);
+  border-right: 1px solid var(--line);
+}
+
+.sidebar-head { padding: 14px 14px 10px; display: flex; flex-direction: column; gap: 14px; }
+
+.btn-new {
+  display: flex; align-items: center; justify-content: center; gap: 6px;
+  height: 38px;
+  border: 0; border-radius: var(--radius-pill);
+  background: var(--accent); color: var(--accent-ink);
+  font-size: 14px; font-weight: 500;
+}
+.btn-new svg { width: 16px; height: 16px; }
+
+.sidebar-heading {
+  margin: 8px 0 4px; padding: 0 18px;
+  font-size: 13px; font-weight: 500; color: var(--muted);
+}
+
+.conv-list { list-style: none; margin: 0; padding: 0 8px 12px; overflow-y: auto; flex: 1; }
+
+.conv {
+  position: relative;
+  display: flex; align-items: center;
+  border-radius: 10px;
+}
+.conv:hover, .conv:focus-within { background: var(--paper); }
+.conv.active { background: var(--accent-soft); }
+
+.conv-open {
+  flex: 1; min-width: 0;
+  display: flex; flex-direction: column; align-items: flex-start; gap: 1px;
+  padding: 8px 10px;
+  border: 0; background: transparent; text-align: left;
+}
+.conv-title {
+  width: 100%;
+  overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+  font-size: 14px;
+}
+.conv.active .conv-title { font-weight: 500; }
+.conv-time { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+
+/* Rename / delete: shown on hover or keyboard focus, always on touch screens */
+.conv-actions { display: flex; gap: 2px; padding-right: 6px; opacity: 0; }
+.conv:hover .conv-actions, .conv:focus-within .conv-actions { opacity: 1; }
+@media (hover: none) { .conv-actions { opacity: 1; } }
+
+.conv-icon {
+  height: 28px; min-width: 28px; padding: 0 6px;
+  display: grid; place-items: center;
+  border: 0; border-radius: var(--radius-small);
+  background: transparent; color: var(--muted); font-size: 13px;
+}
+.conv-icon svg { width: 16px; height: 16px; }
+.conv-icon:hover { color: var(--ink); background: var(--surface); }
+.conv-icon.confirm { background: var(--danger); color: #fff; font-weight: 500; }
+
+.conv-rename {
+  flex: 1; min-width: 0; margin: 4px;
+  padding: 6px 8px;
+  border: 1px solid var(--accent); border-radius: var(--radius-small);
+  background: var(--surface); color: var(--ink); font: inherit; font-size: 14px;
+}
+
+.sidebar-empty { margin: 0; padding: 4px 18px; font-size: 14px; color: var(--muted); }
+.sidebar-empty[hidden] { display: none; }
+
+.sidebar-backdrop { display: none; }
+.icon-btn.menu-btn { display: none; } /* two classes: beats .icon-btn's display:grid */
+
+/* ============================================================
    Top bar
    ============================================================ */
 .topbar {
   display: flex;
   align-items: center;
   gap: 24px;
+  min-height: 61px;
   padding: 12px 24px;
   border-bottom: 1px solid var(--line);
   background: var(--paper);
@@ -114,14 +206,6 @@ svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width:
 }
 .icon-btn:hover { color: var(--ink); border-color: var(--muted); }
 
-.btn-secondary {
-  display: inline-flex; align-items: center; gap: 6px;
-  height: 36px; padding: 0 14px;
-  border: 1px solid var(--line); border-radius: var(--radius-pill);
-  background: var(--surface); font-size: 14px; font-weight: 500;
-}
-.btn-secondary svg { width: 16px; height: 16px; }
-.btn-secondary:hover { border-color: var(--muted); }
 
 /* ---- Context meter (the signature element) ---- */
 .meter {
@@ -321,11 +405,27 @@ svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width:
 .counter.near-limit { color: var(--danger); }
 
 /* ============================================================
-   Small screens
+   Small screens: the sidebar becomes a drawer
    ============================================================ */
+@media (max-width: 860px) {
+  .sidebar {
+    position: fixed; inset: 0 auto 0 0; z-index: 20;
+    width: min(300px, 85vw);
+    transform: translateX(-100%);
+    visibility: hidden;
+  }
+  .sidebar.open { transform: none; visibility: visible; box-shadow: 0 0 0 100vmax rgba(0, 0, 0, 0.35); }
+  .sidebar-backdrop:not([hidden]) { display: block; position: fixed; inset: 0; z-index: 10; }
+  .icon-btn.menu-btn { display: grid; }
+}
+@media (max-width: 860px) and (prefers-reduced-motion: no-preference) {
+  .sidebar { transition: transform 200ms ease, visibility 200ms; }
+}
+
 @media (max-width: 640px) {
-  .topbar { padding: 10px 14px; gap: 12px; flex-wrap: wrap; }
-  .meter { order: 3; width: 100%; }
+  .topbar { padding: 10px 14px; gap: 12px; }
+  .meter { flex: 1; }
+  .meter-label { display: none; }
   .meter-track { flex: 1; width: auto; }
   .column { padding: 20px 14px 28px; gap: 22px; }
   .empty { padding-top: 4vh; }
