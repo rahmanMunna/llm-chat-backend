@@ -1,12 +1,20 @@
 import { Module } from '@nestjs/common';
+import { TypeOrmModule } from '@nestjs/typeorm';
 import { LlmModule } from '../llm/llm.module.js';
+import { UsersModule } from '../users/users.module.js';
 import { ChatController } from './chat.controller.js';
 import { ChatService } from './chat.service.js';
-import { SessionStore } from './session.store.js';
+import { ConversationStore } from './conversation.store.js';
+import { Conversation } from './entities/conversation.entity.js';
+import { Message } from './entities/message.entity.js';
 
 @Module({
-  imports: [LlmModule],
+  imports: [
+    LlmModule,
+    UsersModule,
+    TypeOrmModule.forFeature([Conversation, Message]),
+  ],
   controllers: [ChatController],
-  providers: [ChatService, SessionStore],
+  providers: [ChatService, ConversationStore],
 })
 export class ChatModule {}

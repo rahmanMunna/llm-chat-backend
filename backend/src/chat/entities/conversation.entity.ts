@@ -13,6 +13,7 @@ import {
 import { User } from '../../users/user.entity.js';
 import { Message } from './message.entity.js';
 
+
 @Entity('conversations')
 @Index(['userId', 'updatedAt']) // sidebar: "this user's chats, newest first"
 export class Conversation {

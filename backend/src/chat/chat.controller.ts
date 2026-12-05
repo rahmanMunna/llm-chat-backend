@@ -11,6 +11,7 @@ import {
 import {
   ApiBadGatewayResponse,
   ApiBadRequestResponse,
+  ApiNotFoundResponse,
   ApiOkResponse,
   ApiOperation,
   ApiParam,
@@ -33,6 +34,10 @@ export class ChatController {
   /** Send a message. First message: omit session_id, and one is created. */
   @Post()
   @HttpCode(200)
+    @ApiNotFoundResponse({
+    type: ErrorResponseDto,
+    description: 'session_id does not exist (or belongs to another user)',
+  })
   @ApiOperation({
     summary: 'Send a message',
     description:
@@ -54,6 +59,7 @@ export class ChatController {
 
   /** Read a conversation's history. */
   @Get(':sessionId/messages')
+  @ApiNotFoundResponse({ type: ErrorResponseDto, description: 'Conversation not found' })
   @ApiOperation({
     summary: 'Get conversation history',
     description: 'User and assistant messages, oldest first. Unknown id returns [].',
@@ -67,6 +73,7 @@ export class ChatController {
 
   /** "New chat" button: forget a conversation. */
   @Delete(':sessionId')
+  @ApiNotFoundResponse({ type: ErrorResponseDto, description: 'Conversation not found' })
   @ApiOperation({ summary: 'Delete a conversation' })
   @ApiParam({ name: 'sessionId', format: 'uuid' })
   @ApiOkResponse({ type: ClearResultDto })
