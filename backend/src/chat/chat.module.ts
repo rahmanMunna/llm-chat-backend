@@ -9,14 +9,16 @@ import { ConversationsController } from './conversations.controller.js';
 import { ConversationsService } from './conversations.service.js';
 import { Conversation } from './entities/conversation.entity.js';
 import { Message } from './entities/message.entity.js';
+import { MemoryModule } from '../memory/memory.module.js';
 
 @Module({
   imports: [
     LlmModule,
     UsersModule,
+    MemoryModule,
     TypeOrmModule.forFeature([Conversation, Message]),
   ],
   controllers: [ChatController, ConversationsController],
   providers: [ChatService, ConversationsService, ConversationStore],
 })
-export class ChatModule {}
+export class ChatModule {}  

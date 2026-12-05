@@ -9,6 +9,7 @@ import {
 } from '../llm/llm-provider.interface.js';
 import { ConversationStore } from './conversation.store.js';
 import { ConversationsService } from './conversations.service.js';
+import { MemoryService } from '../memory/memory.service.js';
 
 /** How many past messages to send. Even number = whole user/assistant pairs. */
 const MAX_HISTORY_MESSAGES = 20;
@@ -34,6 +35,7 @@ export class ChatService {
     @Inject(LLM_PROVIDER) private readonly llm: LlmProvider,
     private readonly store: ConversationStore,
     private readonly conversations: ConversationsService,
+    private readonly memory: MemoryService,
     config: ConfigService,
   ) {
     this.systemPrompt = config.get<string>(
@@ -50,12 +52,15 @@ export class ChatService {
       conversationId = (await this.store.create(userId, makeTitle(message))).id;
     }
 
-    // 2. Load recent history (a new conversation simply has none: [])
-    const history = await this.store.recentMessages(conversationId, MAX_HISTORY_MESSAGES);
+    // 2. Load recent history of THIS chat, and what we know about the user from ALL chats
+    const [history, facts] = await Promise.all([
+      this.store.recentMessages(conversationId, MAX_HISTORY_MESSAGES),
+      this.memory.factsFor(userId),
+    ]);
 
-    // 3. Build the prompt: rules + recent history + new message
+    // 3. Build the prompt: rules (+ remembered facts) + recent history + new message
     const messages: ChatMessage[] = [
-      { role: 'system', content: this.systemPrompt },
+      { role: 'system', content: this.memory.buildSystemPrompt(this.systemPrompt, facts) },
       ...history,
       { role: 'user', content: message },
     ];
@@ -74,6 +79,9 @@ export class ChatService {
 
     // 5. Save question + answer together, in one transaction, only after success
     await this.store.saveTurn(conversationId, message, result);
+    
+    // 5b. Learn new facts about the user in the background (the reply doesn't wait)
+    this.memory.learnInBackground(userId, conversationId, message);
 
     // 6. Return our public shape
     return {
